@@ -82,6 +82,41 @@ def test_invalid_tier_is_rejected(client):
     assert response.status_code == 422
 
 
+def test_coordinate_groups_pagination(client):
+    full = client.get("/api/v1/map/coordinate-groups").json()
+    first = client.get(
+        "/api/v1/map/coordinate-groups", params={"limit": 5}
+    ).json()
+    second = client.get(
+        "/api/v1/map/coordinate-groups", params={"limit": 5, "offset": 5}
+    ).json()
+
+    assert first["limit"] == 5 and first["offset"] == 0
+    assert len(first["groups"]) == 5
+    assert first["returned_groups"] == 5
+    # Pagination changes the slice, not the reported totals.
+    assert first["coordinate_groups"] == full["coordinate_groups"]
+    assert first["filtered_locations"] == full["filtered_locations"]
+    assert first["groups"][0] == full["groups"][0]
+    assert second["groups"][0] == full["groups"][5]
+    # Same point must not appear twice across the pages.
+    assert {
+        (g["Latitude"], g["Longitude"]) for g in first["groups"]
+    }.isdisjoint({(g["Latitude"], g["Longitude"]) for g in second["groups"]})
+
+
+def test_coordinate_groups_pagination_rejects_bad_bounds(client):
+    assert client.get(
+        "/api/v1/map/coordinate-groups", params={"limit": 0}
+    ).status_code == 422
+    assert client.get(
+        "/api/v1/map/coordinate-groups", params={"limit": 5001}
+    ).status_code == 422
+    assert client.get(
+        "/api/v1/map/coordinate-groups", params={"offset": -1}
+    ).status_code == 422
+
+
 def test_coordinate_groups_carry_override_map_state(client):
     body = client.get(
         "/api/v1/map/coordinate-groups",

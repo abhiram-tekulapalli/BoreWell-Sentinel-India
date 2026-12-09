@@ -441,9 +441,15 @@ def map_sites(
 @app.get("/api/v1/map/coordinate-groups")
 def map_coordinate_groups(
     state: str | None = Query(default=None, max_length=100),
-    tier: str | None = Query(default=None, pattern="^(P1|P2|P3)$")
+    tier: str | None = Query(default=None, pattern="^(P1|P2|P3)$"),
+    limit: int | None = Query(default=None, ge=1, le=5000),
+    offset: int = Query(default=0, ge=0)
 ):
-    """Group exact coordinates, applying map-only Andhra Pradesh overrides."""
+    """Group exact coordinates, applying map-only Andhra Pradesh overrides.
+
+    Pass ``limit`` to page the groups (highest priority first). Without it the
+    response keeps the full marker set the map requests in one go.
+    """
     from collections import Counter
 
     sites = get_data()["sites"]
@@ -614,6 +620,11 @@ def map_coordinate_groups(
         if group["location_count"] > 1
     ]
 
+    page = groups
+
+    if limit is not None:
+        page = groups[offset:offset + limit]
+
     return {
         "filtered_locations": int(total_filtered),
         "mapped_locations": int(len(geo)),
@@ -628,7 +639,10 @@ def map_coordinate_groups(
             sum(group["location_count"] - 1 for group in duplicate_groups)
         ),
 
-        "groups": groups
+        "groups": page,
+        "limit": limit,
+        "offset": offset,
+        "returned_groups": int(len(page))
     }
 
 
