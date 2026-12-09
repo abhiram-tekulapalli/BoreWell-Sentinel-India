@@ -18,7 +18,7 @@
 
 ## 🎯 Overview
 
-**BoreWell Sentinel India** is an end-to-end machine learning and analytics platform for groundwater quality monitoring across India. It transforms raw CGWB (Central Ground Water Board) chemical parameter data into actionable testing priorities, interactive maps, and research-grade predictions for 8 key groundwater contaminants.
+**BoreWell Sentinel India** is an end-to-end machine learning and analytics platform for groundwater quality monitoring across India. It transforms raw CGWB (Central Ground Water Board) chemical parameter data into actionable testing priorities and interactive maps. The trained multi-contaminant model is documented in the notebooks and evaluation reports but is **not served by the API**: there is no prediction endpoint.
 
 ---
 
@@ -27,12 +27,12 @@
 | Module | Description |
 |--------|-------------|
 | **Data Pipeline** | 11 notebooks: collection → cleaning → EDA → feature engineering → modeling → deployment |
-| **ML Prediction** | Multi-contaminant regression (pH, EC, Chloride, Bicarbonate, Sulphate, Calcium, Magnesium, Sodium) |
+| **ML Prediction** | Offline multi-contaminant regressors (pH, EC, Chloride, Bicarbonate, Sulphate, Calcium, Magnesium, Sodium). Evaluated in phase 9; **not exposed by the API** |
 | **Testing Prioritization** | Evidence-based ranking of 24,199 locations into P1/P2/P3 tiers |
 | **Temporal Analysis** | Trend detection (Kendall's τ, Theil-Sen) for chemical parameters over time |
 | **Trace Alerts** | Separate register for sparse trace-element observations (As, Cu, Pb, Zn, Ni, Cd, Cr, Fe/Mn) |
 | **Interactive Map** | Leaflet + marker clustering for 24K+ locations with Andhra Pradesh coordinate corrections |
-| **REST API** | 8 FastAPI endpoints for dashboard, search, site details, alerts, and map data |
+| **REST API** | 10 FastAPI endpoints for dashboard, search, site details, alerts, and map data |
 
 ---
 
@@ -43,7 +43,7 @@ BoreWell Sentinel India/
 ├── app/
 │   ├── backend/                 # FastAPI application
 │   │   ├── config.py            # Paths, constants, version
-│   │   ├── main.py              # API routes (8 endpoints)
+│   │   ├── main.py              # API routes (10 endpoints)
 │   │   └── services/
 │   │       └── data_service.py  # Cached data loader + validation
 │   └── frontend/                # React + Vite SPA
@@ -59,7 +59,7 @@ BoreWell Sentinel India/
 │   └── processed/               # Master processed dataset (214 MB)
 ├── models/
 │   └── phase_6/
-│       └── phase6_model_bundle.joblib  # Trained ML model (1.8 GB)
+│       └── phase6_model_bundle.joblib  # Trained ML model (1.8 GB, not served)
 ├── notebooks/                   # 11 analysis notebooks (00-10)
 ├── reports/                     # Phase outputs (EDA, modeling, evaluation, etc.)
 └── requirements.txt
@@ -83,9 +83,9 @@ BoreWell Sentinel India/
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Python 3.11+
+- Python 3.12 (pinned in `app/.python-version`)
 - Node.js 18+
-- 8+ GB RAM (for model loading)
+- 8+ GB RAM only if you load the 1.8 GB model bundle yourself; the API does not
 
 ### Backend Setup
 
@@ -102,9 +102,8 @@ pip install -r requirements.txt
 # Download model (see Model Setup below)
 # Place phase6_model_bundle.joblib in models/phase_6/
 
-# Start API server
-cd app/backend
-uvicorn main:app --reload --host 127.0.0.1 --port 8000
+# Start API server (from the repository root)
+uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000 --app-dir app
 ```
 
 API available at:
@@ -144,7 +143,7 @@ jupyter notebook notebooks/06_multicontaminant_prediction.ipynb
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/` | GET | Project info & version |
-| `/health` | GET | Service health & data readiness |
+| `/health` | GET | Service health & data readiness (503 until ready) |
 | `/api/v1/dashboard/summary` | GET | Overview stats (tiers, alerts, means) |
 | `/api/v1/dashboard/states` | GET | Location counts by state |
 | `/api/v1/sites` | GET | Search/filter locations (paginated) |
@@ -224,7 +223,7 @@ Each location receives **8 parameter-specific recommendations** (Baseline / Targ
 
 ## 🗺️ Andhra Pradesh Map Correction
 
-241 sites in Andhra Pradesh had coordinate metadata placing them outside state boundaries. Phase 10 applied manual overrides using `reports/map_quality/phase10_andhra_pradesh_map_overrides.csv` — **only for map display**. Original CGWB metadata is preserved in all API responses and analysis.
+241 sites in Andhra Pradesh had coordinate metadata placing them outside state boundaries. Phase 10 applied manual overrides using `reports/map_quality/phase10_andhra_pradesh_map_overrides.csv` — **only for map display**, and the file is read once at startup. Original CGWB metadata is preserved in all API responses and analysis.
 
 ---
 
@@ -234,10 +233,11 @@ Key settings in `app/backend/config.py`:
 
 ```python
 APP_VERSION = "0.1.0"
-DATASET_LOCATION_COUNT = 24199
-PARAMETERS_PER_LOCATION = 8
+DATASET_LOCATION_COUNT = _env_int("DATASET_LOCATION_COUNT", 24199)
+PARAMETERS_PER_LOCATION = _env_int("PARAMETERS_PER_LOCATION", 8)
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "...").split(",")
 
-# Data paths (relative to project root)
+# Data paths (resolved from the repository root)
 SITE_PRIORITY_PATH = reports/testing_prioritization/phase_8/phase8_site_priority_register.csv
 SITE_ACTION_PATH   = reports/testing_prioritization/phase_8/phase8_site_action_register.csv
 PARAMETER_ACTION_PATH = reports/testing_prioritization/phase_8/phase8_parameter_action_register.csv
@@ -245,7 +245,26 @@ TRACE_ALERT_PATH   = reports/testing_prioritization/phase_8/phase8_sparse_trace_
 MODEL_BUNDLE_PATH  = models/phase_6/phase6_model_bundle.joblib
 ```
 
-Frontend: Set `VITE_API_BASE_URL` in `.env` for production (default: `http://127.0.0.1:8000`)
+Environment overrides:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATASET_LOCATION_COUNT` | `24199` | Exact site count asserted at startup |
+| `PARAMETERS_PER_LOCATION` | `8` | Parameter rows required per site |
+| `ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated CORS origins |
+
+Frontend: Set `VITE_API_BASE_URL` in `.env` for production (default: `http://127.0.0.1:8000` in dev).
+
+---
+
+## ✅ Verification
+
+```bash
+.venv/Scripts/python.exe -m pytest tests -q   # Windows
+.venv/bin/python -m pytest tests -q          # macOS/Linux
+```
+
+The suite starts the real FastAPI app (running the startup data validation), then checks health/readiness, dashboard totals, pagination, 404/422 handling, and the Andhra Pradesh map overrides. It needs the register CSVs under `reports/`.
 
 ---
 
@@ -253,15 +272,15 @@ Frontend: Set `VITE_API_BASE_URL` in `.env` for production (default: `http://127
 
 ### Docker (Backend)
 ```dockerfile
-FROM python:3.11-slim
-WORKDIR /app
+FROM python:3.12-slim
+WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app/backend ./app/backend
-COPY models/phase_6/phase6_model_bundle.joblib ./models/phase_6/
+COPY app ./app
 COPY reports ./reports
+COPY models ./models
 EXPOSE 8000
-CMD ["uvicorn", "app.backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "backend.main:app", "--app-dir", "app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
 ### Docker (Frontend)
@@ -283,7 +302,7 @@ EXPOSE 80
 
 ## 📄 License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT License — see [LICENSE](LICENSE) for details. The 1.89 GB model bundle and the CGWB source data are not distributed in this repository; check CGWB's terms before redistributing the data.
 
 ---
 

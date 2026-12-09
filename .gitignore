@@ -58,6 +58,7 @@ app/frontend/.env.*.local
 *.swp
 *.swo
 *~
+*.bak
 *.sublime-project
 *.sublime-workspace
 

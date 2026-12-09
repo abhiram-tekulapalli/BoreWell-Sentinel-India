@@ -1,9 +1,15 @@
 from contextlib import asynccontextmanager
 
+import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.config import APP_VERSION
+from backend.config import (
+    ALLOWED_ORIGINS,
+    APP_VERSION,
+    AP_MAP_OVERRIDES_PATH,
+    MODEL_BUNDLE_PATH
+)
 from backend.services.data_service import (
     load_app_data,
     records_from_frame,
@@ -15,6 +21,8 @@ from backend.services.data_service import (
 async def lifespan(app: FastAPI):
     # Load application datasets once at startup.
     app.state.app_data = load_app_data()
+    app.state.ap_overrides = load_ap_overrides()
+    app.state.model_loaded = MODEL_BUNDLE_PATH.is_file()
     app.state.data_ready = True
 
     yield
@@ -22,11 +30,29 @@ async def lifespan(app: FastAPI):
     app.state.data_ready = False
 
 
+def load_ap_overrides():
+    """Read the Andhra Pradesh map override register once, not per request."""
+    if not AP_MAP_OVERRIDES_PATH.is_file():
+        return {}
+
+    overrides = pd.read_csv(
+        AP_MAP_OVERRIDES_PATH,
+        usecols=["_spatial_group_id", "Map_state"],
+        dtype=str
+    )
+
+    return dict(zip(
+        overrides["_spatial_group_id"],
+        overrides["Map_state"]
+    ))
+
+
 app = FastAPI(
     title="BoreWell Sentinel India API",
     description=(
-        "Groundwater quality analytics, testing prioritization "
-        "and research prediction services."
+        "Groundwater quality analytics and testing prioritization. "
+        "The trained model is not served by this API; no prediction "
+        "endpoint is exposed."
     ),
     version=APP_VERSION,
     lifespan=lifespan
@@ -35,10 +61,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]
@@ -71,10 +94,25 @@ def root():
 def health():
     ready = bool(getattr(app.state, "data_ready", False))
 
+    if not ready:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "status": "starting",
+                "data_ready": False,
+                "model_status": "not_loaded",
+                "version": APP_VERSION
+            }
+        )
+
     return {
-        "status": "healthy" if ready else "starting",
-        "data_ready": ready,
-        "model_status": "not_loaded",
+        "status": "healthy",
+        "data_ready": True,
+        "model_status": (
+            "bundle_present_not_served"
+            if getattr(app.state, "model_loaded", False)
+            else "not_loaded"
+        ),
         "version": APP_VERSION
     }
 
@@ -406,27 +444,11 @@ def map_coordinate_groups(
     tier: str | None = Query(default=None, pattern="^(P1|P2|P3)$")
 ):
     """Group exact coordinates, applying map-only Andhra Pradesh overrides."""
-    import pandas as pd
-    from pathlib import Path
     from collections import Counter
 
     sites = get_data()["sites"]
 
-    override_path = (
-        Path(__file__).resolve().parents[1]
-        / "reports/map_quality/phase10_andhra_pradesh_map_overrides.csv"
-    )
-
-    overrides = pd.read_csv(
-        override_path,
-        usecols=["_spatial_group_id", "Map_state"],
-        dtype=str
-    )
-
-    override_map = dict(zip(
-        overrides["_spatial_group_id"],
-        overrides["Map_state"]
-    ))
+    override_map = getattr(app.state, "ap_overrides", {})
 
     filtered = sites.copy()
 

@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 
 from backend.config import (
+    DATASET_LOCATION_COUNT,
+    PARAMETERS_PER_LOCATION,
     SITE_PRIORITY_PATH,
     SITE_ACTION_PATH,
     PARAMETER_ACTION_PATH,
@@ -183,9 +185,11 @@ def load_app_data():
     validate_unique_locations(actions, "Site action register")
     validate_unique_locations(traces, "Trace alert register")
 
-    if len(site) != 24199:
+    if len(site) != DATASET_LOCATION_COUNT:
         raise ValueError(
-            f"Unexpected site count: {len(site)}; expected 24,199."
+            f"Unexpected site count: {len(site)}; expected "
+            f"{DATASET_LOCATION_COUNT:,}. Set DATASET_LOCATION_COUNT to "
+            "accept a refreshed dataset."
         )
 
     if len(actions) != len(site):
@@ -193,9 +197,10 @@ def load_app_data():
 
     parameter_counts = parameters.groupby("_spatial_group_id").size()
 
-    if not parameter_counts.eq(8).all():
+    if not parameter_counts.eq(PARAMETERS_PER_LOCATION).all():
         raise ValueError(
-            "Not every location has exactly eight parameter records."
+            f"Not every location has exactly {PARAMETERS_PER_LOCATION} "
+            "parameter records."
         )
 
     site_ids = set(site["_spatial_group_id"])
