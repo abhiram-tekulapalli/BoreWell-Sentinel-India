@@ -1,8 +1,0 @@
-# Superseded.
-#
-# Vercel does not read this file. The deployment configuration is vercel.json
-# at the repository root: it builds the static React frontend from
-# app/frontend and rewrites /api and /health to the FastAPI host.
-#
-# The API itself (~112 MB of register CSVs parsed at startup) is meant to run
-# as a container, not a serverless function. See Dockerfile and app/Dockerfile.

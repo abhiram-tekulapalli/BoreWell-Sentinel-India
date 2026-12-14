@@ -290,7 +290,9 @@ limits. `app/Dockerfile` is the same image for hosts whose build context is
 
 `vercel.json` builds `app/frontend` (`npm ci`, `npm run build`, output
 `app/frontend/dist`) and rewrites `/api/*` and `/health` to the API host.
-Replace `YOUR-API-HOST.onrender.com` with your backend URL, then deploy.
+Replace `REPLACE-WITH-YOUR-API-HOST` in both rewrites with your backend's
+hostname before deploying — Vercel does not expand environment variables in
+rewrites.
 
 Set `ALLOWED_ORIGINS` on the backend to the frontend's origin, and
 `VITE_API_BASE_URL` at build time only if the frontend is served from another
@@ -299,8 +301,8 @@ host than the API.
 Locally the Vite dev server proxies `/api` and `/health` to `127.0.0.1:8000`,
 so `npm run dev` in `app/frontend` needs no cross-origin setup.
 
-> `vercel.toml` at the repo root is not read by Vercel; it has been replaced by
-> `vercel.json`. See the note in that file.
+A `vercel.toml` file was removed: having both it and `vercel.json` made Vercel
+reject the project with "multiple configuration files found".
 
 ---
 
