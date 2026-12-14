@@ -270,33 +270,37 @@ The suite starts the real FastAPI app (running the startup data validation), the
 
 ## 🐳 Deployment
 
-### Docker (Backend)
-```dockerfile
-FROM python:3.12-slim
-WORKDIR /srv
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY app ./app
-COPY reports ./reports
-COPY models ./models
-EXPOSE 8000
-CMD ["uvicorn", "backend.main:app", "--app-dir", "app", "--host", "0.0.0.0", "--port", "8000"]
+Two real deployment files live in the repository now — the snippets that used
+to be inline here referenced files (`app/frontend/nginx.conf`, a `models/`
+copy) that were never committed.
+
+### Backend container — `Dockerfile` (repo root)
+
+```bash
+docker build -t borewell-sentinel .
+docker run -p 8000:8000 -e ALLOWED_ORIGINS=https://your-frontend.example borewell-sentinel
 ```
 
-### Docker (Frontend)
-```dockerfile
-FROM node:20-alpine AS build
-WORKDIR /app
-COPY app/frontend/package*.json ./
-RUN npm ci
-COPY app/frontend .
-RUN npm run build
+The API is a container workload, not a serverless function: it parses ~112 MB
+of register CSVs at startup (`app/reports/`), which is beyond serverless bundle
+limits. `app/Dockerfile` is the same image for hosts whose build context is
+`app/` alone.
 
-FROM nginx:alpine
-COPY --from=build /app/dist /usr/share/nginx/html
-COPY app/frontend/nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
-```
+### Frontend — Vercel (`vercel.json`)
+
+`vercel.json` builds `app/frontend` (`npm ci`, `npm run build`, output
+`app/frontend/dist`) and rewrites `/api/*` and `/health` to the API host.
+Replace `YOUR-API-HOST.onrender.com` with your backend URL, then deploy.
+
+Set `ALLOWED_ORIGINS` on the backend to the frontend's origin, and
+`VITE_API_BASE_URL` at build time only if the frontend is served from another
+host than the API.
+
+Locally the Vite dev server proxies `/api` and `/health` to `127.0.0.1:8000`,
+so `npm run dev` in `app/frontend` needs no cross-origin setup.
+
+> `vercel.toml` at the repo root is not read by Vercel; it has been replaced by
+> `vercel.json`. See the note in that file.
 
 ---
 
