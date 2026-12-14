@@ -1,9 +1,22 @@
 import os
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# Repo root by default. On a host where only app/ is deployed (e.g. a
+# serverless or container build with the bundle copied to /srv/app), set
+# BOREWELL_DATA_ROOT to the directory that contains reports/.
+PROJECT_ROOT = Path(
+    os.getenv("BOREWELL_DATA_ROOT", "").strip()
+    or Path(__file__).resolve().parents[2]
+)
 
 REPORTS_DIR = PROJECT_ROOT / "reports"
+
+if not REPORTS_DIR.is_dir():
+    # Fall back to the bundle shipped inside the app directory.
+    _bundled = Path(__file__).resolve().parents[1] / "reports"
+    if _bundled.is_dir():
+        PROJECT_ROOT = _bundled.parent
+        REPORTS_DIR = _bundled
 
 PHASE7_DIR = REPORTS_DIR / "temporal_analysis" / "phase_7"
 PHASE8_DIR = REPORTS_DIR / "testing_prioritization" / "phase_8"
@@ -70,4 +83,4 @@ ALLOWED_ORIGINS = [
         "http://localhost:5173,http://127.0.0.1:5173"
     ).split(",")
     if origin.strip()
-]
+] or ["*"]

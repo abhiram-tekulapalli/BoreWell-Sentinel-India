@@ -1,34 +1,8 @@
-"$schema" = "https://openapi.vercel.sh/vercel.json"
-
-[services.web]
-root = "app/frontend/"
-
-[services.api]
-root = "app/"
-entrypoint = "backend.main:app"
-
-# API routes first
-[[rewrites]]
-source = "/api/(.*)"
-destination = { service = "api" }
-
-[[rewrites]]
-source = "/health"
-destination = { service = "api" }
-
-[[rewrites]]
-source = "/docs"
-destination = { service = "api" }
-
-[[rewrites]]
-source = "/docs/(.*)"
-destination = { service = "api" }
-
-[[rewrites]]
-source = "/openapi.json"
-destination = { service = "api" }
-
-# Frontend fallback last
-[[rewrites]]
-source = "/(.*)"
-destination = { service = "web" }
+# Superseded.
+#
+# Vercel does not read this file. The deployment configuration is vercel.json
+# at the repository root: it builds the static React frontend from
+# app/frontend and rewrites /api and /health to the FastAPI host.
+#
+# The API itself (~112 MB of register CSVs parsed at startup) is meant to run
+# as a container, not a serverless function. See Dockerfile and app/Dockerfile.
